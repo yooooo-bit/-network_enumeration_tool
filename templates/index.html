@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Enumeration Tool</title>
+    <!-- Font Awesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: linear-gradient(120deg, #e0e7ff 0%, #f4f4f4 100%); margin: 0; padding: 0; }
+        .container { max-width: 700px; margin: 40px auto; background: #fff; padding: 32px 36px 36px 36px; border-radius: 14px; box-shadow: 0 4px 24px rgba(0,0,0,0.10); }
+        h1 { text-align: center; color: #2d3a4b; font-size: 2.2rem; margin-bottom: 10px; }
+        .subtitle { text-align: center; color: #6b7280; font-size: 1.1rem; margin-bottom: 30px; }
+        form { margin-bottom: 24px; }
+        label { display: block; margin-top: 18px; color: #374151; font-weight: 500; }
+        input[type="text"], input[type="number"] { width: 100%; padding: 10px; margin-top: 7px; border: 1px solid #bfc9d1; border-radius: 6px; font-size: 1rem; background: #f9fafb; transition: border 0.2s; }
+        input[type="text"]:focus, input[type="number"]:focus { border: 1.5px solid #6366f1; outline: none; }
+        button { margin-top: 28px; width: 100%; padding: 12px; background: linear-gradient(90deg, #6366f1 0%, #2563eb 100%); color: #fff; border: none; border-radius: 6px; font-size: 1.1rem; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(99,102,241,0.08); transition: background 0.2s; }
+        button:hover { background: linear-gradient(90deg, #2563eb 0%, #6366f1 100%); }
+        .error { color: #b91c1c; margin-bottom: 18px; text-align: center; font-weight: 500; }
+        .results { margin-top: 32px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #f9fafb; border-radius: 8px; overflow: hidden; }
+        th, td { border: 1px solid #e5e7eb; padding: 10px 12px; text-align: left; }
+        th { background: #6366f1; color: #fff; font-weight: 600; }
+        tr:nth-child(even) { background: #eef2ff; }
+        tr:hover { background: #e0e7ff; }
+        .icon-host { color: #2563eb; margin-right: 6px; }
+        .icon-port { color: #059669; margin-right: 6px; }
+        .icon-service { color: #f59e42; margin-right: 6px; }
+        @media (max-width: 700px) {
+            .container { padding: 16px 4vw; }
+            h1 { font-size: 1.3rem; }
+            .subtitle { font-size: 0.95rem; }
+            th, td { font-size: 0.95rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1><i class="fa-solid fa-network-wired icon-host"></i>Network Enumeration Tool</h1>
+        <div class="subtitle">Scan your network for open ports and services</div>
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+        <form id="scanForm">
+            <label for="target"><i class="fa-solid fa-location-dot icon-host"></i>Target IP or Network (e.g., 192.168.1.1 or 192.168.1.0/24):</label>
+            <input type="text" id="target" name="target" placeholder="192.168.1.0/24" required>
+            <label for="start_port"><i class="fa-solid fa-door-open icon-port"></i>Start Port:</label>
+            <input type="number" id="start_port" name="start_port" min="0" max="65535" placeholder="80" required>
+            <label for="end_port"><i class="fa-solid fa-door-closed icon-port"></i>End Port:</label>
+            <input type="number" id="end_port" name="end_port" min="0" max="65535" placeholder="443" required>
+            <button type="submit"><i class="fa-solid fa-magnifying-glass-chart"></i> Start Scan</button>
+        </form>
+        <div id="progress" style="text-align:center; color:#6366f1; font-weight:500; margin-top:10px;"></div>
+        <div id="error" class="error"></div>
+        <div class="results" id="results"></div>
+        <script>
+        document.getElementById('scanForm').onsubmit = function(e) {
+            e.preventDefault();
+            document.getElementById('results').innerHTML = '';
+            document.getElementById('error').innerText = '';
+            document.getElementById('progress').innerText = 'Scanning in progress...';
+            const formData = new FormData(this);
+            fetch('/scan', { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('progress').innerText = '';
+                    if (data.error) {
+                        document.getElementById('error').innerText = data.error;
+                        return;
+                    }
+                    let html = '';
+                    html += `<h2 style="text-align:center; color:#2563eb; margin-bottom:18px;"><i class="fa-solid fa-list-check"></i> Scan Results</h2>`;
+                    html += `<table><thead><tr><th><i class='fa-solid fa-server icon-host'></i>Host</th><th><i class='fa-solid fa-door-open icon-port'></i>Open Port</th><th><i class='fa-solid fa-plug icon-service'></i>Service</th></tr></thead><tbody>`;
+                    let anyOpen = false;
+                    data.results.forEach(result => {
+                        if (result.open_ports.length > 0) {
+                            anyOpen = true;
+                            result.open_ports.forEach(([port, service]) => {
+                                html += `<tr><td><i class='fa-solid fa-server icon-host'></i>${result.host}</td><td><i class='fa-solid fa-door-open icon-port'></i>${port}</td><td><i class='fa-solid fa-plug icon-service'></i>${service || 'N/A'}</td></tr>`;
+                            });
+                        } else {
+                            html += `<tr><td><i class='fa-solid fa-server icon-host'></i>${result.host}</td><td colspan='2' style='text-align:center;'>No open ports found in the selected range (${data.start_port}–${data.end_port}) <span title='Some ports may be filtered by a firewall.' style='cursor:help;color:#888;'>(?)</span></td></tr>`;
+                        }
+                    });
+                    html += `</tbody></table>`;
+                    document.getElementById('results').innerHTML = html;
+                })
+                .catch(() => {
+                    document.getElementById('progress').innerText = '';
+                    document.getElementById('error').innerText = 'An error occurred during scanning.';
+                });
+        };
+        </script>
+    </div>
+</body>
+</html>
